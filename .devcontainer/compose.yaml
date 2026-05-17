@@ -39,6 +39,15 @@ services:
     depends_on:
       - db
 
+  dex:
+    image: ghcr.io/dexidp/dex:latest
+    network_mode: service:db
+    volumes:
+      - ./dex/config.yaml:/etc/dex/config.yaml:ro
+    command: dex serve /etc/dex/config.yaml
+    depends_on:
+      - db
+
 volumes:
   app-pnpm-store:
   postgres-data:
