@@ -12,8 +12,10 @@
   "envVarValues": {},
   "routerOnly": false,
   "version": 1,
+  "addOns": true,
   "framework": "react",
   "chosenAddOns": [
-    "biome"
+    "biome",
+    "shadcn"
   ]
 }

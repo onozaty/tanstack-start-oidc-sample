@@ -5,6 +5,14 @@ import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { db } from "#/db";
 import * as schema from "#/db/schema";
 
+function requireEnv(key: string): string {
+  const value = process.env[key];
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${key}`);
+  }
+  return value;
+}
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
   plugins: [
@@ -12,9 +20,9 @@ export const auth = betterAuth({
       config: [
         {
           providerId: "dex",
-          clientId: process.env.OIDC_CLIENT_ID ?? "",
-          clientSecret: process.env.OIDC_CLIENT_SECRET ?? "",
-          discoveryUrl: `${process.env.OIDC_ISSUER}/.well-known/openid-configuration`,
+          clientId: requireEnv("OIDC_CLIENT_ID"),
+          clientSecret: requireEnv("OIDC_CLIENT_SECRET"),
+          discoveryUrl: `${requireEnv("OIDC_ISSUER")}/.well-known/openid-configuration`,
           scopes: ["openid", "email", "profile"],
         },
       ],
