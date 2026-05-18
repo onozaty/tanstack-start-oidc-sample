@@ -14,7 +14,7 @@ function requireEnv(key: string): string {
 }
 
 export const auth = betterAuth({
-  database: drizzleAdapter(db, { provider: "pg", schema }),
+  database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true }),
   plugins: [
     genericOAuth({
       config: [
