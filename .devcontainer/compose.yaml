@@ -44,6 +44,7 @@ services:
     network_mode: service:db
     volumes:
       - ./dex/config.yaml:/etc/dex/config.yaml:ro
+      - dex-data:/data
     command: dex serve /etc/dex/config.yaml
     depends_on:
       - db
@@ -53,3 +54,4 @@ volumes:
   postgres-data:
   pgadmin-data:
   claude-config:
+  dex-data:
