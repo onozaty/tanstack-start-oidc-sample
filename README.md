@@ -1,204 +1,97 @@
-Welcome to your new TanStack Start app! 
+# tanstack-start-oidc-sample
 
-# Getting Started
+[TanStack Start](https://tanstack.com/start) + [Better Auth](https://better-auth.com/) + [Dex](https://dexidp.io/) で、OIDC ログインを行うサンプルアプリ。
 
-To run this application:
+ローカル開発専用のサンプルとして作っており、シークレットを含む `.env` もリポジトリにコミットしている。本番運用は想定していない。
+
+## スタック
+
+| レイヤ | 採用 |
+|---|---|
+| フレームワーク | TanStack Start (React, Vite 8) |
+| 認証 | Better Auth + `genericOAuth` プラグイン (`tanstackStartCookies` 連携) |
+| IdP | Dex (`staticPasswords` + `local` コネクタ) |
+| DB | PostgreSQL 18 (DevContainer の `db` サービス、`sample` データベースを共用) |
+| ORM | Drizzle ORM (`drizzle-adapter` provider: `pg`) |
+| UI | shadcn/ui (Tailwind v4) |
+| Lint / Format | Biome |
+
+## 構成
+
+```
+[Browser] ─http://localhost:3000──▶ TanStack Start
+   │                                  │
+   │                                  ├─ /api/auth/*           (Better Auth ハンドラ)
+   │                                  ▼
+   │                              PostgreSQL (db:5432, DB: sample)
+   │
+   └─http://localhost:5556/dex──▶ Dex (staticPasswords)
+```
+
+`app` `db` `dex` は DevContainer で `network_mode: service:db` により同じネットワーク名前空間にあり、ブラウザ・サーバの双方から `localhost:5556/dex` で Dex に到達できる。これにより OIDC の issuer URL を 1 つに揃えている。
+
+## 起動方法
+
+DevContainer (VS Code Dev Containers) を前提とする。
 
 ```bash
+# 初回 / 依存追加時
 pnpm install
+
+# Better Auth のスキーマを DB に反映 (初回のみ)
+pnpm db:push
+
+# 開発サーバ起動
 pnpm dev
 ```
 
-# Building For Production
+`http://localhost:3000/` を開く。「Dex でログイン」ボタンを押すと Dex のログイン画面に遷移する。
 
-To build this application for production:
+### ログイン用クレデンシャル
 
-```bash
-pnpm build
-```
+| 項目 | 値 |
+|---|---|
+| Email | `admin@example.com` |
+| Password | `password` |
 
-## Testing
+ユーザーは [.devcontainer/dex/config.yaml](.devcontainer/dex/config.yaml) の `staticPasswords` に直書きしている。
 
-This project uses [Vitest](https://vitest.dev/) for testing. You can run the tests with:
+## スクリプト
 
-```bash
-pnpm test
-```
+| コマンド | 内容 |
+|---|---|
+| `pnpm dev` | 開発サーバ (port 3000, `--host` で DevContainer 外からも見える) |
+| `pnpm build` | 本番ビルド |
+| `pnpm check` | Biome (lint + format) + TypeScript の型チェックをまとめて実行 |
+| `pnpm typecheck` | 型チェックのみ |
+| `pnpm lint` | Biome の lint のみ |
+| `pnpm format` | Biome の format のみ |
+| `pnpm db:push` | Drizzle スキーマを DB に直接プッシュ |
+| `pnpm db:generate` | マイグレーション SQL を生成 |
+| `pnpm db:migrate` | マイグレーションを適用 |
 
-## Styling
+## 主要ファイル
 
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
+- [src/lib/auth.ts](src/lib/auth.ts) — Better Auth のサーバ側インスタンス。`genericOAuth` に Dex の `discoveryUrl` を渡し、最後に `tanstackStartCookies()` を置く
+- [src/lib/auth-client.ts](src/lib/auth-client.ts) — クライアント側 `authClient`
+- [src/routes/api/auth/$.ts](src/routes/api/auth/$.ts) — Better Auth のスプラットルート (`/api/auth/*`)
+- [src/routes/index.tsx](src/routes/index.tsx) — ログイン UI。`createServerFn` でセッションを取得して描画分岐
+- [src/db/index.ts](src/db/index.ts) — `pg.Pool` + Drizzle。HMR で接続が増えないよう `globalThis` キャッシュ
+- [src/db/schema.ts](src/db/schema.ts) — Better Auth CLI が生成した Drizzle スキーマ
+- [.devcontainer/compose.yaml](.devcontainer/compose.yaml) — `app`, `db`, `pgadmin4`, `dex` の構成
+- [.devcontainer/dex/config.yaml](.devcontainer/dex/config.yaml) — Dex の設定 (issuer / staticClients / staticPasswords)
+- [.env](.env) — ローカル開発用のシークレット (ローカル前提でコミット済み)
 
-### Removing Tailwind CSS
+## ハマりどころ
 
-If you prefer not to use Tailwind CSS:
+- **`tanstackStartCookies()` は plugins 配列の最後に置く。** 順序を間違えると Cookie が正しくセットされない
+- **Dex の issuer URL は `app` と `Browser` の双方から同じ URL で到達できないと OIDC の `iss` 検証で失敗する。** 本構成では `network_mode: service:db` でこれを担保
+- **`pnpm db:push` の前に DevContainer 内で PostgreSQL の `sample` DB が立っていること。** 既存 compose で自動起動される
+- **Dex 設定 (`config.yaml`) を変更した場合は dex コンテナの再作成が必要。** `docker compose -f .devcontainer/compose.yaml up -d --force-recreate dex` でリロードできる
+- **`.env` の値はリポジトリにコミットしている。** ローカル開発専用の固定値であり、本番では絶対に流用しない
 
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Uninstall the packages: `pnpm add @tailwindcss/vite tailwindcss --dev`
+## 参考リンク
 
-## Linting & Formatting
-
-This project uses [Biome](https://biomejs.dev/) for linting and formatting. The following scripts are available:
-
-
-```bash
-pnpm lint
-pnpm format
-pnpm check
-```
-
-
-
-## Routing
-
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
-
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
-```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from '@tanstack/react-start'
-
-const getServerTime = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return new Date().toISOString()
-})
-
-// Use in a component
-function MyComponent() {
-  const [time, setTime] = useState('')
-  
-  useEffect(() => {
-    getServerTime().then(setTime)
-  }, [])
-  
-  return <div>Server time: {time}</div>
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { json } from '@tanstack/react-start'
-
-export const Route = createFileRoute('/api/hello')({
-  server: {
-    handlers: {
-      GET: () => json({ message: 'Hello, World!' }),
-    },
-  },
-})
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/people')({
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json()
-  },
-  component: PeopleComponent,
-})
-
-function PeopleComponent() {
-  const data = Route.useLoaderData()
-  return (
-    <ul>
-      {data.results.map((person) => (
-        <li key={person.name}>{person.name}</li>
-      ))}
-    </ul>
-  )
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-# Demo files
-
-Files prefixed with `demo` can be safely deleted. They are there to provide a starting point for you to play around with the features you've installed.
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+- [Better Auth: TanStack Start Integration](https://better-auth.com/docs/integrations/tanstack)
+- [Better Auth: Generic OAuth Plugin](https://better-auth.com/docs/plugins/generic-oauth)
+- [Dex: Getting Started](https://dexidp.io/docs/getting-started/)
